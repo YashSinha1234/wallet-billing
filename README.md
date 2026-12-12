@@ -62,9 +62,9 @@ python manage.py test
 
 ### Sample run
 
-Output from running the test suite and walking the API with curl against a local server. Both captures are rendered from the real command output.
+Output from setting the project up on Windows PowerShell and walking the API with curl against a local server. The first image is a screenshot of the terminal; the two API captures are rendered from the real curl output.
 
-**Test suite** (44 passing, required scenarios are the `RequiredScenarios.test_1` … `test_6` entries):
+**Setup, migrations and test suite** (44 tests passing, including the six scenarios from the brief):
 
 ![test suite](docs/screenshots/01-test-suite.png)
 
