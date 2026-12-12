@@ -76,6 +76,14 @@ Output from setting the project up on Windows PowerShell and walking the API wit
 
 ![session billing](docs/screenshots/03-session-billing.png)
 
+### Demo
+Run `python demo.py` for a one-minute walkthrough of the main scenarios (recharge with a duplicate callback, blocked start, invalid transition, normal billing, and the balance running out).
+
+Screen recording: https://drive.google.com/file/d/1ZAqLYHVW77zJJSD8Y38LVKS-QkLfCjJg/view?usp=sharing
+
+![demo happy path](docs/screenshots/04-demo-happy-path.png)
+![demo balance runs out](docs/screenshots/05-demo-balance-runs-out.png)
+
 ### Periodic billing
 
 Billing is a plain function, so it can be triggered three ways:
