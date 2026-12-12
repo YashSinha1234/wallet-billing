@@ -6,6 +6,26 @@ This is my submission for the AstroKarma Django backend assignment.
 
 Things I paid the most attention to: the session state machine, never letting the wallet go negative, charging each minute exactly once, and making the recharge callback safe to repeat.
 
+## Approach (and why it holds up)
+
+The usual quick solution stores a `last_billed_at` timestamp on the session and, each time billing runs, charges `(now - last_billed_at)` worth of minutes. It works until billing is triggered twice at once, or a request is retried, and then someone is charged twice. It also can't tell you afterwards *which* minutes were paid.
+
+I went a different way: **every minute is its own idempotent payment.**
+
+1. Each balance change is a row in an append-only ledger with a unique key. Minute 3 of session 42 is always `session:42:minute:3`. Paying it a second time hits the unique key and is skipped, so repeating a billing run, retrying a request or running the cron job twice is harmless.
+2. The session also keeps a `billed_minutes` counter, so the normal path never even tries a duplicate. The unique key is the safety net, not the main mechanism.
+3. Money moves inside a transaction that locks the wallet row, checks the key, checks the balance, then updates. There is no window for two requests to both pass the check.
+4. The rules the brief cares about are also enforced by the database, not only by Python: `balance >= 0`, one `in_progress` session per user, unique recharge references.
+
+Why this is efficient in practice:
+
+- **No background workers needed for correctness.** Billing is a plain function that works out what is due from the clock and catches up. A cron job, a `--loop` process or an API call can all drive it, and a missed or late run only delays the charge, it doesn't lose or duplicate it.
+- **Cheap per call.** A billing call touches one session row and one wallet row, and does work only for minutes that are actually due. In the normal case that is zero or one debit.
+- **Auditable.** The ledger records every credit and debit with the balance afterwards, so a disputed charge can be traced to an exact minute.
+- **Easy to reason about.** All the rules live in two small service modules (`wallets/services.py`, `consultations/services.py`). Views are thin, so the API and the management command share the same code.
+
+One honest limit: catching up after a long gap issues one debit per missed minute, each with its own row lock. That's fine at this scale; a production version would batch them.
+
 ## Running it
 
 You need Python 3.11+.
@@ -39,6 +59,22 @@ python manage.py test
 ```
 
 44 tests, they run in about a second on SQLite. The six scenarios from the brief are in `consultations/tests/test_required_scenarios.py`, one test method each and numbered `test_1_...` to `test_6_...`. Tests don't sleep: the billing code asks `consultations/clock.py` for the time, and the tests move that clock forward.
+
+### Sample run
+
+Output from running the test suite and walking the API with curl against a local server. Both captures are rendered from the real command output.
+
+**Test suite** (44 passing, required scenarios are the `RequiredScenarios.test_1` … `test_6` entries):
+
+![test suite](docs/screenshots/01-test-suite.png)
+
+**Recharge: a duplicate callback credits the wallet once**
+
+![recharge](docs/screenshots/02-recharge-idempotent.png)
+
+**Session: insufficient balance blocks start, then billing, ledger and an invalid transition**
+
+![session billing](docs/screenshots/03-session-billing.png)
 
 ### Periodic billing
 
@@ -164,7 +200,7 @@ curl -s -X POST $B/sessions/$SID/end/    -H "Authorization: Token $U"
 
 ## AI usage disclosure
 
-I used an AI assistant (Claude) while working on this: for scaffolding, for drafting parts of the code and tests, and for reviewing my design. I've read through the code and run the test suite and the curl walkthrough above myself, and I'm happy to explain any part of it.
+The brief asks for this to be disclosed: I used an AI assistant (Claude) as a coding aid on this project, for scaffolding and for drafting some of the code, tests and docs. I reviewed the result, ran the test suite and the curl walkthrough, and I'm happy to walk through any part of it.
 
 ## Layout
 
